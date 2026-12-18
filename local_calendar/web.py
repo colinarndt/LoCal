@@ -1639,7 +1639,14 @@ def _ics_document(rows, calendar_name: str) -> str:
 
     tz = config.load()["timezone"]
     for r in rows:
-        event = _calendar_event_fields(r)
+        try:
+            event = _calendar_event_fields(r)
+        except ValueError:
+            # A vague date ("2027-01") must not take the whole feed down: a
+            # subscribed calendar that gets a 500 just stops updating.
+            app.logger.warning("ICS: skipping event %s, no usable start time (%r)",
+                               r["id"], r["starts_at"])
+            continue
         if event["all_day"]:
             dtstart = f"DTSTART;VALUE=DATE:{event['start']:%Y%m%d}"
             dtend = f"DTEND;VALUE=DATE:{event['end']:%Y%m%d}"
@@ -1682,6 +1689,9 @@ def event_ics(event_id: int):
         row = conn.execute(f"{BASE_SELECT} WHERE e.id=?", (event_id,)).fetchone()
     if row is None:
         abort(404)
+    if _local_datetime(row["starts_at"]) is None:
+        return Response("This event has no date yet, so it can't be added to a calendar.\n",
+                        status=422, mimetype="text/plain")
     title = row["title"] or "Event"
     return Response(_ics_document([row], title), mimetype="text/calendar",
                     headers={"Content-Disposition": f"attachment; filename=event-{event_id}.ics"})
