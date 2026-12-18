@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS source_post (
 );
 CREATE INDEX IF NOT EXISTS ix_post_polled ON source_post(polled_handle);
 CREATE INDEX IF NOT EXISTS ix_post_posted ON source_post(posted_at);
+-- discovery.pending() counts events per candidate account by attributed handle.
+CREATE INDEX IF NOT EXISTS ix_post_attributed ON source_post(attributed_handle);
 
 -- One row per model call. Kept so prompt iterations stay comparable.
 CREATE TABLE IF NOT EXISTS extraction (
@@ -89,6 +91,8 @@ CREATE TABLE IF NOT EXISTS event (
 );
 CREATE INDEX IF NOT EXISTS ix_event_starts ON event(starts_at);
 CREATE INDEX IF NOT EXISTS ix_event_group  ON event(dedupe_group);
+-- Joins from source_post to event (discovery.pending(), account pages).
+CREATE INDEX IF NOT EXISTS ix_event_post   ON event(post_id);
 
 -- User-managed website calendars. Website entries are mutable snapshots rather
 -- than immutable social posts, so their fetch state and stable external IDs
@@ -128,6 +132,8 @@ CREATE TABLE IF NOT EXISTS web_item (
     UNIQUE(source_id, external_id)
 );
 CREATE INDEX IF NOT EXISTS ix_web_item_source ON web_item(source_id);
+-- The event list's per-row series-candidate lookup goes by event_id.
+CREATE INDEX IF NOT EXISTS ix_web_item_event ON web_item(event_id);
 
 -- Website calendars often publish each occurrence as an independent Event and
 -- omit RRULE/recurrence metadata. Date-shaped permalinks let us propose a
