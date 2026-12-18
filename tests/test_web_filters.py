@@ -416,3 +416,40 @@ def test_existing_schema_all_day_span_is_repaired_when_database_opens(tmp_path):
     conn.close()
 
     assert tuple(event) == ("2026-08-20", "2026-08-20", 0)
+
+
+def _insert_month_only_and_dated_events(path):
+    with db.session(path) as conn:
+        conn.execute(
+            "INSERT INTO source_post (post_id,polled_handle,posted_at,fetched_at) "
+            "VALUES ('p1','venue','2026-07-29','now')")
+        conn.execute(
+            "INSERT INTO event (post_id,title,starts_at,start_time_known,created_at) "
+            "VALUES ('p1','Someday Show','2027-01',0,'now')")
+        conn.execute(
+            "INSERT INTO event (post_id,title,starts_at,start_time_known,created_at) "
+            "VALUES ('p1','Dated Show','2026-08-01T20:00:00',1,'now')")
+
+
+def test_calendar_feed_skips_an_event_without_a_usable_date(tmp_path, monkeypatch):
+    path = tmp_path / "calendar.db"
+    _insert_month_only_and_dated_events(path)
+    monkeypatch.setitem(web.app.config, "DB", str(path))
+
+    response = web.app.test_client().get("/calendar.ics?when=all")
+
+    assert response.status_code == 200
+    assert b"SUMMARY:Dated Show" in response.data
+    assert b"Someday Show" not in response.data
+    assert response.data.count(b"BEGIN:VEVENT") == 1
+
+
+def test_event_download_without_a_usable_date_explains_instead_of_erroring(tmp_path, monkeypatch):
+    path = tmp_path / "calendar.db"
+    _insert_month_only_and_dated_events(path)
+    monkeypatch.setitem(web.app.config, "DB", str(path))
+
+    response = web.app.test_client().get("/event/1/calendar.ics")
+
+    assert response.status_code == 422
+    assert b"no date yet" in response.data
