@@ -9,6 +9,8 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +20,8 @@ from . import spend
 from . import tenancy
 
 MAX_IMAGES = 3
+IMAGE_ATTEMPTS = 2        # one retry: CDN fetches occasionally hit a brief network blip
+IMAGE_RETRY_DELAY = 2.0   # seconds
 ACTOR_ID = "apify/instagram-scraper"
 
 
@@ -59,12 +63,30 @@ def download_images(post: RawPost, media_dir: Path | None = None) -> None:
             post.local_images.append(dest.name)
             continue
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                dest.write_bytes(resp.read())
+            dest.write_bytes(_fetch_image(url))
             post.local_images.append(dest.name)
         except Exception as exc:
             print(f"  ! image {i} failed for {post.post_id}: {exc}", file=sys.stderr)
+
+
+def _retryable(exc: Exception) -> bool:
+    """Network blips and server errors may pass; a 403/404 (expired CDN link) won't."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
+def _fetch_image(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    for attempt in range(1, IMAGE_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.read()
+        except Exception as exc:
+            if attempt == IMAGE_ATTEMPTS or not _retryable(exc):
+                raise
+            time.sleep(IMAGE_RETRY_DELAY)
+    raise AssertionError("unreachable")
 
 
 class ApifySource:
