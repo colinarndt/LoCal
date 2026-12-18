@@ -12,6 +12,7 @@ from __future__ import annotations
 import calendar
 import csv
 import datetime as dt
+import gzip
 import hashlib
 import ipaddress
 import io
@@ -95,6 +96,44 @@ def secure_response(response):
     if (request.endpoint not in _PUBLIC_ENDPOINTS
             and request.endpoint not in {"media", "avatar"}):
         response.headers.setdefault("Cache-Control", "private, no-store")
+    return response
+
+
+# Text worth compressing. The main page is ~2.5 MB of repetitive markup that
+# gzips ~11x; files and images are skipped (already compressed or streamed).
+_COMPRESSIBLE = frozenset({
+    "text/html", "text/css", "text/plain", "text/calendar", "text/javascript",
+    "application/javascript", "application/json", "application/manifest+json",
+    "image/svg+xml",
+})
+_GZIP_MIN_BYTES = 1024
+_GZIP_LEVEL = 6          # ~18 ms for the full page; level 9 is 2x slower for ~2% less
+
+
+@app.after_request
+def gzip_response(response):
+    """Gzip text responses for clients that accept it.
+
+    Done in the app because neither gunicorn nor the Tailscale serve proxy
+    compresses. The pages carry no secrets (no CSRF tokens), so compression
+    next to reflected input (the search box) leaks nothing (BREACH).
+    """
+    if (response.direct_passthrough or response.is_streamed
+            or not 200 <= response.status_code < 300 or response.status_code == 204
+            or "Content-Encoding" in response.headers
+            or response.mimetype not in _COMPRESSIBLE):
+        return response
+    response.vary.add("Accept-Encoding")
+    if not request.accept_encodings["gzip"]:
+        return response
+    body = response.get_data()
+    if len(body) < _GZIP_MIN_BYTES:
+        return response
+    response.set_data(gzip.compress(body, compresslevel=_GZIP_LEVEL, mtime=0))
+    response.headers["Content-Encoding"] = "gzip"
+    etag, weak = response.get_etag()
+    if etag and not weak:
+        response.set_etag(etag, weak=True)  # the bytes differ from the identity version
     return response
 
 
