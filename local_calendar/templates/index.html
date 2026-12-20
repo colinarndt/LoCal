@@ -775,12 +775,34 @@
           link.style.display = '';
         }
         else { link.style.display = 'none'; }
-        lb.classList.add('on');
+        openLightbox();
       });
     });
   }
 
-  function closeLightbox() { lb.classList.remove('on'); img.src = ''; }
+  // The overlay gets its own history entry so Android's back gesture closes it.
+  // Without one, back in the installed app has nowhere to go and exits the app.
+  // Every other way of closing walks back over that entry, so no stale step is
+  // left for a later back press to land on.
+  var lbInHistory = false;
+  function openLightbox() {
+    lb.classList.add('on');
+    if (!lbInHistory) {
+      history.pushState({lightbox: true}, '');
+      lbInHistory = true;
+    }
+  }
+  function hideLightbox() { lb.classList.remove('on'); img.src = ''; }
+  function closeLightbox() {
+    if (!lb.classList.contains('on')) return;
+    if (lbInHistory) history.back();  // the popstate handler hides it
+    else hideLightbox();
+  }
+  window.addEventListener('popstate', function () {
+    if (!lbInHistory) return;
+    lbInHistory = false;
+    hideLightbox();
+  });
   lb.addEventListener('click', function (e) {
     if (e.target === lb || e.target.classList.contains('x')) closeLightbox();
   });
