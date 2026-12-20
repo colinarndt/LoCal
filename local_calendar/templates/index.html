@@ -775,12 +775,65 @@
           link.style.display = '';
         }
         else { link.style.display = 'none'; }
-        lb.classList.add('on');
+        openLightbox();
       });
     });
   }
 
-  function closeLightbox() { lb.classList.remove('on'); img.src = ''; }
+  // Overlays (this flyer view and the trip dialogs) get a history entry while
+  // open, so Android's back gesture closes them. Without one, back in the
+  // installed app has nowhere to go and exits the app. Every other way of
+  // closing walks back over that entry, so no stale step is left behind.
+  var overlay = null;  // {hide, after} for the overlay that owns the entry
+  function overlayOpened(hide) {
+    if (overlay) return;
+    history.pushState({overlay: true}, '');
+    overlay = {hide: hide};
+  }
+  function overlayClosed() {
+    if (!overlay) return;  // already closed by back, nothing to undo
+    overlay = null;
+    history.back();
+  }
+  window.addEventListener('popstate', function () {
+    if (!overlay) return;
+    var closing = overlay;
+    overlay = null;
+    closing.hide();
+    if (closing.after) closing.after();
+  });
+
+  function openLightbox() {
+    lb.classList.add('on');
+    overlayOpened(hideLightbox);
+  }
+  function hideLightbox() { lb.classList.remove('on'); img.src = ''; }
+  function closeLightbox() {
+    if (!lb.classList.contains('on')) return;
+    hideLightbox();
+    overlayClosed();
+  }
+
+  // The trip dialogs open from inline handlers and close natively, so watch
+  // their open attribute and close event rather than wrapping every caller.
+  document.querySelectorAll('dialog.tool-modal').forEach(function (dialog) {
+    function track() {
+      if (dialog.open) overlayOpened(function () { dialog.close(); });
+    }
+    new MutationObserver(track).observe(dialog, {attributes: true, attributeFilter: ['open']});
+    track();  // a dialog reopened by the server after a form error
+    dialog.addEventListener('close', overlayClosed);
+    // A POST from inside the dialog would leave the dialog's entry behind the
+    // next page, so step back over it first and send the form from there.
+    dialog.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        if (!overlay || event.defaultPrevented) return;
+        event.preventDefault();
+        overlay.after = function () { form.submit(); };
+        history.back();
+      });
+    });
+  });
   lb.addEventListener('click', function (e) {
     if (e.target === lb || e.target.classList.contains('x')) closeLightbox();
   });
