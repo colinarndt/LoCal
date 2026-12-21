@@ -32,7 +32,7 @@ from markupsafe import Markup, escape
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from . import (auth, config, db, discovery, editorial, geo, manual, notifications,
-               paths, runner, spend, tenancy, trips, websites)
+               paths, runner, spend, tenancy, trips, webpush, websites)
 
 # Only so /settings can report whether a key is present. Values are never
 # rendered or logged. DeepSeek key entry is limited to loopback requests.
@@ -993,7 +993,72 @@ def settings():
         configured=config.exists(),
         keys=[(name, label, bool(config.secret(name)), url)
               for name, label, url in config.API_KEYS],
+        push_key=webpush.public_key() if webpush.configured() else None,
     )
+
+
+# --- browser alerts (Web Push) --------------------------------------------
+
+def _push_request() -> dict:
+    """The JSON body of a request from LoCal's own settings page, or abort.
+
+    These change where alerts are sent, so they refuse anything a cross-site
+    page could send: a form can't post JSON, and a browser marks a fetch from
+    another site with Sec-Fetch-Site.
+    """
+    if not webpush.configured():
+        abort(503)
+    if request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+        abort(403)
+    data = request.get_json(silent=True) if request.is_json else None
+    if not isinstance(data, dict):
+        abort(400)
+    return data
+
+
+@app.post("/push/web/subscribe")
+def push_subscribe():
+    data = _push_request()
+    try:
+        sub = webpush.parse_subscription(data)
+    except webpush.InvalidSubscription as exc:
+        return {"error": str(exc)}, 400
+    with db.session(_db_path()) as conn:
+        webpush.save_subscription(conn, sub, request.headers.get("User-Agent", ""))
+    return {"ok": True}
+
+
+@app.post("/push/web/unsubscribe")
+def push_unsubscribe():
+    endpoint = _push_request().get("endpoint")
+    if not isinstance(endpoint, str):
+        abort(400)
+    with db.session(_db_path()) as conn:
+        removed = webpush.delete_subscription(conn, endpoint)
+    return {"ok": True, "removed": removed}
+
+
+@app.post("/push/web/test")
+def push_test():
+    """Send a test alert to this browser only."""
+    endpoint = _push_request().get("endpoint")
+    if not isinstance(endpoint, str):
+        abort(400)
+    with db.session(_db_path()) as conn:
+        if not webpush.subscriptions(conn, endpoint):
+            return {"error": "this browser is not registered; turn alerts on first"}, 404
+        counts = webpush.send_all(conn, {
+            "title": "LoCal test alert",
+            "body": "Tour-date alerts will arrive like this.",
+            "tag": "test",
+            "kind": "test",
+        }, endpoint=endpoint)
+    if counts[webpush.SENT]:
+        return {"ok": True}
+    if counts[webpush.GONE]:
+        return {"error": "the push service says this browser is no longer subscribed; "
+                         "turn alerts off and on again"}, 410
+    return {"error": "the push service did not accept the message; try again shortly"}, 502
 
 
 # --- hosted user administration ------------------------------------------

@@ -1,9 +1,11 @@
 """Queued local notifications for newly qualifying performer dates.
 
 Alerts are queued in `alert_delivery` and delivered by `deliver_pending`.
-Delivery goes to ntfy when `NTFY_URL` is set (a headless install, e.g. the
-Optiplex), otherwise to Notification Center when this process is the Mac app.
-An alert that no sender accepts stays queued and is retried on the next pass.
+Delivery goes to every browser that turned alerts on in Settings (Web Push,
+see `webpush.py`) and to ntfy when `NTFY_URL` is set (a headless install, e.g.
+the Optiplex). When neither applies it goes to Notification Center, if this
+process is the Mac app. An alert counts as delivered once any channel accepts
+it; one that none accepts stays queued and is retried on the next pass.
 """
 
 from __future__ import annotations
@@ -13,8 +15,9 @@ import os
 import sqlite3
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
-from . import tenancy
+from . import tenancy, webpush
 
 NTFY_URL_ENV = "NTFY_URL"          # full topic URL, e.g. http://127.0.0.1:2586/optiplex
 NTFY_TOKEN_ENV = "NTFY_TOKEN"      # access token (tk_...), optional for open servers
@@ -83,23 +86,63 @@ def _send_ntfy(row, url: str | None = None, token: str | None = None) -> bool:
         return False
 
 
-def _send_default(row) -> bool:
-    """ntfy when configured, otherwise the Mac's Notification Center.
+def _web_url(value) -> str | None:
+    """Only real web links are handed to the notification as its tap target."""
+    if not value:
+        return None
+    try:
+        return value if urlsplit(value).scheme in ("http", "https") else None
+    except ValueError:
+        return None
+
+
+def web_push_payload(row) -> dict:
+    """What `service-worker.js` reads from a push. Keep it small: push services cap it."""
+    keys = row.keys() if hasattr(row, "keys") else ()
+    payload = {"title": row["title"][:200], "body": row["body"][:500]}
+    url = _web_url(row["ticket_url"])
+    if url and len(url) <= 2000:
+        payload["url"] = url
+    if "source_id" in keys and "external_id" in keys:
+        # A later alert about the same date (time or venue changed) replaces the
+        # earlier notification instead of stacking under it.
+        payload["tag"] = f"alert-{row['source_id']}-{row['external_id']}"[:120]
+    if "kind" in keys:
+        payload["kind"] = row["kind"]
+    return payload
+
+
+def _send_web(row, conn: sqlite3.Connection | None) -> bool | None:
+    """True/False once tried; None when no browser has alerts turned on."""
+    if conn is None or not webpush.configured() or not webpush.subscriptions(conn):
+        return None
+    counts = webpush.send_all(conn, web_push_payload(row))
+    return counts[webpush.SENT] > 0
+
+
+def _send_default(row, conn: sqlite3.Connection | None = None) -> bool:
+    """Browsers with alerts on, plus ntfy when configured; else Notification Center.
 
     ntfy is used only for the local single-user install: a hosted server's
     environment belongs to the operator, and one topic must never carry
-    another user's alerts.
+    another user's alerts. Browser subscriptions live in the tenant's own
+    database, so they are safe for every tenant.
     """
+    results = [_send_web(row, conn)]
     if os.getenv(NTFY_URL_ENV) and tenancy.current().is_local:
-        return _send_ntfy(row)
-    return _send_macos(row)
+        results.append(_send_ntfy(row))
+    tried = [result for result in results if result is not None]
+    if not tried:
+        return _send_macos(row)
+    return any(tried)
 
 
-def deliver_pending(conn: sqlite3.Connection, sender=_send_default) -> int:
+def deliver_pending(conn: sqlite3.Connection, sender=None) -> int:
+    send = sender or (lambda row: _send_default(row, conn))
     delivered = 0
     for row in conn.execute(
             "SELECT * FROM alert_delivery WHERE delivered_at IS NULL ORDER BY id").fetchall():
-        if sender(row):
+        if send(row):
             conn.execute("UPDATE alert_delivery SET delivered_at=? WHERE id=?", (_now(), row["id"]))
             delivered += 1
     return delivered

@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="LoCal">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="{{ url_for('static', filename='pwa.js') }}" defer></script>
+<script src="{{ url_for('static', filename='push.js') }}" defer></script>
 <style>
   :root {
     --bg:#fbfaf8; --card:#fff; --ink:#1a1a1a; --muted:#6b6b6b; --line:#e5e2dd;
@@ -43,6 +44,9 @@
   .hint { font-size:.8rem; color:var(--muted); margin-top:4px; }
   button { font:inherit; padding:8px 16px; border-radius:7px; border:1px solid transparent;
            background:var(--accent); color:#fff; cursor:pointer; }
+  button.quiet { background:transparent; color:var(--accent); border-color:var(--line); }
+  button:disabled { opacity:.6; cursor:default; }
+  .push-actions { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
   .msg { padding:10px 12px; border-radius:8px; font-size:.9rem; margin-bottom:14px; }
   .msg.err { background:var(--warn-bg); color:var(--warn); }
   .msg.ok { border:1px solid var(--line); color:var(--ok); }
@@ -139,6 +143,23 @@
 
   <div class="field"><button type="submit">Save</button></div>
 </form>
+
+<h2>Alerts on this device</h2>
+<div class="card" id="push-card"{% if push_key %} data-key="{{ push_key }}"{% endif %}>
+  {% if push_key %}
+  <p id="push-status" class="hint" style="margin-top:0">Checking this browser…</p>
+  <div class="push-actions">
+    <button type="button" id="push-on" hidden>Turn on</button>
+    <button type="button" id="push-test" hidden>Send a test</button>
+    <button type="button" id="push-off" class="quiet" hidden>Turn off</button>
+  </div>
+  <p class="hint">Tour-date alerts for performers you watch arrive here as LoCal
+    notifications, even when the app is closed. Each browser is turned on separately.</p>
+  {% else %}
+  <p class="hint" style="margin:0">Browser alerts aren't set up on this server: it needs
+    <code>VAPID_PUBLIC_KEY</code> and <code>VAPID_PRIVATE_KEY</code> in its environment.</p>
+  {% endif %}
+</div>
 
 <h2>API keys</h2>
 <div class="card keys">

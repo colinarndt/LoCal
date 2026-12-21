@@ -187,20 +187,21 @@ Suggested processing order:
 
 ## Mobile notifications
 
-Status: future
+Status: done for headless installs (browser push and ntfy)
 
-Send performer alerts to a phone when the Mac is asleep or the app is closed.
-The first performer-alert release will use macOS Notification Center, so mobile
-delivery needs a service that can run checks and deliver messages without the
-Mac.
+Performer alerts reach a phone in two ways when LoCal runs on an always-on
+server:
 
-Before implementation, choose the delivery channel and operating model:
+- **Browser push** (`local_calendar/webpush.py`): Settings → *Alerts on this
+  device* subscribes the browser or installed web app. Alerts arrive as LoCal
+  notifications even when the app is closed; tapping one opens the ticket link.
+  Needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in the server environment
+  (`python -c 'from local_calendar import webpush; print(*webpush.generate_keys())'`
+  makes a pair), and `VAPID_SUBJECT` (a `mailto:` or `https:` contact) for
+  Safari. Subscriptions are stored per tenant. Only the real push services are
+  accepted as endpoints, so a registration can't aim the server at its own
+  network.
+- **ntfy** (`NTFY_URL`, `NTFY_TOKEN`): one topic, single-user installs only.
 
-- Push notification, email, or SMS
-- Optional hosted account or a user-owned service
-- Authentication and private storage for home location and followed performers
-- Provider costs, rate limits, retries, and notification history
-- A ticket deep link that opens from the phone
-
-Keep mobile delivery opt-in. The local calendar and Mac notifications should
-continue to work without an account or hosted service.
+An alert counts as delivered when any channel accepts it. With neither set up,
+the Mac app uses Notification Center, as before.
