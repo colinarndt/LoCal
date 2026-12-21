@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="44 44 168 168">
+  <!-- Android status-bar badge: drawn from the alpha channel only, so the
+       calendar is solid white and its lines are cut out. Same glyph as icon.svg. -->
+  <defs>
+    <mask id="cut">
+      <rect x="44" y="44" width="168" height="168" fill="#fff"/>
+      <path d="M79 121h98M79 140h98M79 159h98M79 178h98"
+            fill="none" stroke="#000" stroke-width="9" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g fill="#fff" mask="url(#cut)">
+    <path d="M78 70h100c10 0 18 8 18 18v4H60v-4c0-10 8-18 18-18Z"/>
+    <rect x="60" y="97" width="136" height="106" rx="17"/>
+    <rect x="87" y="54" width="16" height="27" rx="8"/>
+    <rect x="153" y="54" width="16" height="27" rx="8"/>
+  </g>
+</svg>

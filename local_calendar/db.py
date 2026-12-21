@@ -193,6 +193,18 @@ CREATE TABLE IF NOT EXISTS alert_delivery (
 );
 CREATE INDEX IF NOT EXISTS ix_alert_pending ON alert_delivery(delivered_at);
 
+-- Browsers that turned alerts on in Settings (Web Push). One row per browser
+-- install; a push service answering 404/410 deletes the row. See webpush.py.
+CREATE TABLE IF NOT EXISTS push_subscription (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    endpoint     TEXT NOT NULL UNIQUE,
+    p256dh       TEXT NOT NULL,
+    auth         TEXT NOT NULL,
+    user_agent   TEXT,
+    created_at   TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+);
+
 -- Successful arbitrary-page model results are cached by sanitized page hash.
 -- Most sites also send ETag/Last-Modified, but this prevents a repeated model
 -- call for sites that do not implement conditional requests.
