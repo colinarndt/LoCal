@@ -45,3 +45,13 @@ def test_health_check_does_not_need_a_database():
 
     assert response.status_code == 200
     assert response.get_json() == {"status": "ok"}
+
+
+def test_manifest_offers_a_maskable_icon_that_exists():
+    """Without one, Android shrinks the icon onto a white disc in the launcher."""
+    manifest = json.loads(web.app.test_client().get("/manifest.webmanifest").data)
+    maskable = [icon for icon in manifest["icons"] if icon.get("purpose") == "maskable"]
+
+    assert {icon["sizes"] for icon in maskable} >= {"192x192", "512x512"}
+    for icon in maskable:
+        assert web.app.test_client().get(icon["src"]).status_code == 200
