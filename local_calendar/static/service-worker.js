@@ -1,7 +1,8 @@
-const CACHE_NAME = "local-shell-v2";
-// Alert notifications: the round app icon, and a white-on-transparent mark for
-// Android's status bar (it draws the badge from the alpha channel only).
-const ALERT_ICON = "/static/icon-maskable-192.png";
+const CACHE_NAME = "local-shell-v3";
+// Alert notifications: a quiet ticket for the large image (the app icon already
+// sits beside it), and a white-on-transparent mark for Android's status bar (it
+// draws the badge from the alpha channel only).
+const ALERT_ICON = "/static/notify-ticket-192.png";
 const ALERT_BADGE = "/static/badge-96.png";
 const SHELL_ASSETS = [
   "/static/icon.svg",
