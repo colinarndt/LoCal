@@ -1,7 +1,7 @@
-const CACHE_NAME = "local-shell-v3";
-// Alert notifications: a quiet ticket for the large image (the app icon already
-// sits beside it), and a white-on-transparent mark for Android's status bar (it
-// draws the badge from the alpha channel only).
+const CACHE_NAME = "local-shell-v4";
+// Alert notifications: a ticket in the Navis alert style for the large image
+// (the app icon already sits beside it), and a white-on-transparent mark for
+// Android's status bar (it draws the badge from the alpha channel only).
 const ALERT_ICON = "/static/notify-ticket-192.png";
 const ALERT_BADGE = "/static/badge-96.png";
 const SHELL_ASSETS = [
