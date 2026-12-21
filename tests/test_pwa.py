@@ -55,3 +55,21 @@ def test_manifest_offers_a_maskable_icon_that_exists():
     assert {icon["sizes"] for icon in maskable} >= {"192x192", "512x512"}
     for icon in maskable:
         assert web.app.test_client().get(icon["src"]).status_code == 200
+
+
+def test_macs_get_the_manifest_without_maskable_icons():
+    """Chrome on macOS shrinks a maskable icon into its rounded square; the plain one looks right."""
+    client = web.app.test_client()
+    mac = client.get("/manifest.webmanifest", headers={
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/143.0 Safari/537.36"})
+    android = client.get("/manifest.webmanifest", headers={
+        "User-Agent": "Mozilla/5.0 (Linux; Android 16; Pixel 11 Pro) Chrome/143.0 Mobile Safari/537.36"})
+
+    def purposes(response):
+        return {icon.get("purpose", "any") for icon in json.loads(response.data)["icons"]}
+
+    assert purposes(mac) == {"any"}
+    assert purposes(android) == {"any", "maskable"}
+    assert "User-Agent" in mac.headers["Vary"] and "User-Agent" in android.headers["Vary"]
+    assert mac.headers["ETag"] != android.headers["ETag"]
+    assert {i["sizes"] for i in json.loads(mac.data)["icons"]} >= {"192x192", "512x512"}

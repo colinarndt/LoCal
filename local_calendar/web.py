@@ -151,11 +151,26 @@ def healthz():
 
 @app.get("/manifest.webmanifest")
 def web_manifest():
-    """Serve the install manifest at a stable root-level URL."""
-    return send_from_directory(
+    """Serve the install manifest at a stable root-level URL.
+
+    Chrome on macOS prefers a maskable icon and shrinks the full-bleed square into
+    the macOS rounded-square shape, which leaves the calendar much smaller than in
+    the "any" icon (already a rounded tile with its own margin). So Macs get the
+    manifest without the maskable entries; Android keeps them for its circle.
+    """
+    response = send_from_directory(
         app.static_folder, "manifest.webmanifest",
         mimetype="application/manifest+json", max_age=3600,
     )
+    response.vary.add("User-Agent")
+    if "Macintosh" in request.headers.get("User-Agent", ""):
+        response.direct_passthrough = False
+        manifest = json.loads(response.get_data())
+        manifest["icons"] = [icon for icon in manifest["icons"]
+                             if icon.get("purpose") != "maskable"]
+        response.set_data(json.dumps(manifest, indent=2, ensure_ascii=False))
+        response.set_etag(hashlib.sha256(response.get_data()).hexdigest()[:32])
+    return response
 
 
 @app.get("/service-worker.js")
